@@ -1,0 +1,59 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - run: |
+          # генерируем минимальный проект
+          mkdir -p app/src/main/java/com/example/originos/animopt/hook
+          mkdir -p app/src/main/assets
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "originos-anim-opt"
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.2.0' apply false }
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.example.originos.animopt'
+            compileSdk 34
+            defaultConfig { applicationId "com.example.originos.animopt"; minSdk 30; targetSdk 34; versionCode 1; versionName "1.0" }
+            buildTypes { release { minifyEnabled false } }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+          }
+          dependencies { compileOnly 'io.github.lsposed.api:api:82' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="OriginOS Anim Optimizer" android:icon="@mipmap/ic_launcher">
+              <meta-data android:name="xposedmodule" android:value="true"/>
+              <meta-data android:name="xposeddescription" android:value="OriginOS 6 anim optimizer"/>
+              <meta-data android:name="xposedminversion" android:value="93"/>
+            </application>
+          </manifest>
+          EOF
+          echo "com.example.originos.animopt.hook.MainHook" > app/src/main/assets/xposed_init
+          cat > app/src/main/java/com/example/originos/animopt/hook/MainHook.java <<'EOF'
+          package com.example.originos.animopt.hook;
+          import de.robv.android.xposed.IXposedHookLoadPackage;
+          import de.robv.android.xposed.callbacks.XC_LoadPackage;
+          public class MainHook implements IXposedHookLoadPackage {
+            public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {}
+          }
+          EOF
+      - uses: gradle/gradle-build-action@v3
+      - run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
